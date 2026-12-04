@@ -556,18 +556,38 @@ RULES
 const EXT = new Map();
 const BUILTIN_NAMES = ['read_website', 'get_time', 'calculator', 'get_weather', 'wikipedia', 'convert_currency', 'crypto_price', 'define_word', 'country_info', 'web_search'];
 function loadExtraTools() {
-  const fs = require('fs'), path = require('path'); const dir = path.join(__dirname, 'tools');
-  let files = []; try { files = fs.readdirSync(dir).filter(f => f.endsWith('.js')).sort(); } catch (e) { return; }
-  for (const f of files) {
-    if (f === 'image_generate.js') { log('tool disabled:', f); continue; }
+  // Explicit imports are required for Wrangler to bundle tools into the Worker.
+  // image_generate remains intentionally disabled.
+  const modules = [
+    require('./tools/base64_text.js'),
+    require('./tools/chart_tool.js'),
+    require('./tools/convert_units.js'),
+    require('./tools/create_file.js'),
+    require('./tools/csv_tool.js'),
+    require('./tools/document_generation.js'),
+    require('./tools/document_tool.js'),
+    require('./tools/find image.js'),
+    require('./tools/find_videos.js'),
+    require('./tools/json_tool.js'),
+    require('./tools/project_tool.js'),
+    require('./tools/public_holidays.js'),
+    require('./tools/qr_code.js'),
+    require('./tools/read_document.js'),
+    require('./tools/remote_jobs.js'),
+    require('./tools/satellite_view.js'),
+    require('./tools/serper_search.js'),
+    require('./tools/spotlight_catalog.js'),
+    require('./tools/tavily_search.js')
+  ];
+  for (const t of modules) {
     try {
-      const t = require(path.join(dir, f));
       if (!t || !/^[a-z][a-z0-9_]{1,40}$/.test(String(t.name || '')) || typeof t.run !== 'function' || typeof t.description !== 'string') throw new Error('needs a name, a description and a run function');
       if (BUILTIN_NAMES.includes(t.name) || EXT.has(t.name)) throw new Error('that tool name is already used');
       if (typeof t.enabled === 'function' && !t.enabled(CFG)) { log('tool switched off:', t.name); continue; }
       EXT.set(t.name, t); log('tool loaded:', t.name);
-    } catch (e) { log('tool file skipped:', f, '-', e.message); }
+    } catch (e) { log('tool skipped:', t && t.name || 'unknown', '-', e.message); }
   }
+  log('tool disabled: image_generate.js');
 }
 
 /* ---------------- tools ---------------- */
