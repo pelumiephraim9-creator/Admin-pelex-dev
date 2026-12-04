@@ -32,20 +32,20 @@ const DEFINITIONS = {
 // Agent modules are discovered from agents/*.js. A module is activated only when
 // it exports an explicit implemented:true flag and non-empty instructions.
 function loadAgentModules() {
-  const fs = require('fs');
-  const path = require('path');
-  const dir = path.join(__dirname, 'agents');
-  if (!fs.existsSync(dir)) return;
-  for (const file of fs.readdirSync(dir).filter(name => name.endsWith('.js')).sort()) {
+  // Explicit imports let Wrangler include agent modules in the Worker bundle.
+  // Add new agents here when a new agents/*.js module is introduced.
+  const modules = [
+    ['business', require('./agents/business.js')]
+  ];
+  for (const [expectedId, mod] of modules) {
     try {
-      const mod = require(path.join(dir, file));
       const id = String(mod && mod.id || '').trim().toLowerCase();
-      if (!['business', 'pitch', 'mailbot'].includes(id)) {
-        console.warn('[agents] skipped', file, '- unsupported agent id');
+      if (id !== expectedId || !['business', 'pitch', 'mailbot'].includes(id)) {
+        console.warn('[agents] skipped', expectedId, '- unsupported agent id');
         continue;
       }
       if (!mod || typeof mod.label !== 'string' || typeof mod.instructions !== 'string' || !mod.instructions.trim()) {
-        console.warn('[agents] skipped', file, '- export id, label and non-empty instructions');
+        console.warn('[agents] skipped', expectedId, '- export id, label and non-empty instructions');
         continue;
       }
       DEFINITIONS[id] = {
@@ -57,7 +57,7 @@ function loadAgentModules() {
       };
       console.log('[agents] loaded module:', id, 'ready:', DEFINITIONS[id].implemented);
     } catch (e) {
-      console.warn('[agents] skipped', file, '-', e.message);
+      console.warn('[agents] skipped', expectedId, '-', e.message);
     }
   }
 }
