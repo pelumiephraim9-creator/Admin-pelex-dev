@@ -1,0 +1,12 @@
+name = "pelex-edge-shield"
+main = "worker.js"
+compatibility_date = "2026-12-04"
+compatibility_flags = ["nodejs_compat", "nodejs_compat_populate_process_env"]
+
+# Keep the existing Worker name and entry point.
+# Do not add routes or production bindings here until the existing
+# pelex-edge-shield dashboard configuration has been compared.
+workers_dev = true
+
+[observability]
+enabled = true
