@@ -8,5 +8,9 @@ compatibility_flags = ["nodejs_compat", "nodejs_compat_populate_process_env"]
 # pelex-edge-shield dashboard configuration has been compared.
 workers_dev = true
 
+[vars]
+ALLOWED_ORIGINS = "https://pelex.tech,https://www.pelex.tech"
+SITE_URL = "https://pelex.tech"
+
 [observability]
 enabled = true
