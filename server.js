@@ -1146,33 +1146,18 @@ async function identify(req) {
   const tok = m[1]; if (tok.startsWith('g1.')) return readGuest(tok); if (tok.startsWith('eyJ')) return await readUser(tok); return null;
 }
 async function handleGuest(req, res) {
+  // Guest chat is intentionally friction-light: no CAPTCHA on ordinary chat.
+  // Abuse protection remains server-side through per-IP rate limits, signed
+  // short-lived guest tokens, and the per-token daily/message limits in handleChat.
   const ip = clientIp(req);
-  if (!allow('gip:' + ip, 10, 60000) || !allow('gday:' + ip, 60, 86400000)) return send(res, 429, { error: 'Too many checks. Wait a moment and try again.' });
-  if (!CFG.turnstileSecret) return send(res, 503, { error: 'Guest chat is not switched on yet. Please sign in.' });
-  let body; try { body = await readBody(req); } catch (e) { return send(res, e.code || 400, { error: 'Bad request.' }); }
-  const tk = clip(body.turnstileToken, 2100); if (!tk) return send(res, 400, { error: 'The human check is missing.' });
-  try {
-    const t = withTimeout(8000);
-    const r = await fetch(CFG.turnstileUrl, { method: 'POST', signal: t.signal, headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ secret: CFG.turnstileSecret, response: tk, remoteip: ip }).toString() }); t.done();
-    const j = await r.json().catch(() => ({}));
-    const hosts = CFG.origins.map(o => { try { return new URL(o).hostname; } catch (e) { return ''; } });
-    const hostnameRejected = !!(j.hostname && !hosts.includes(j.hostname) && !(CFG.allowLocalhost && /^(localhost|127\.0\.0\.1)$/.test(j.hostname)));
-    if (!j.success || hostnameRejected) {
-      // Never log the submitted token or secret. Keep Siteverify's diagnostic
-      // codes so a bad secret, expired token, duplicate token, or hostname
-      // mismatch can be distinguished in Render logs.
-      log('Turnstile verification rejected:', JSON.stringify({
-        httpStatus: r.status,
-        success: !!j.success,
-        errorCodes: Array.isArray(j['error-codes']) ? j['error-codes'] : [],
-        hostname: j.hostname || '',
-        hostnameRejected,
-        allowedHostnames: hosts
-      }));
-      return send(res, 403, { error: 'Could not confirm you are human. Please try again.' });
-    }
-  } catch (e) { log('human check problem:', e.message); return send(res, 502, { error: 'The human check is not answering. Try again in a moment.' }); }
-  const g = signGuest(); return send(res, 200, { token: g.token, expiresIn: g.exp - Date.now() });
+  if (!allow('gip:' + ip, 10, 60000) || !allow('gday:' + ip, 60, 86400000)) {
+    return send(res, 429, { error: 'Too many requests. Wait a moment and try again.' });
+  }
+  let body;
+  try { body = await readBody(req); }
+  catch (e) { return send(res, e.code || 400, { error: 'Bad request.' }); }
+  const g = signGuest();
+  return send(res, 200, { token: g.token, expiresIn: g.exp - Date.now() });
 }
 
 
