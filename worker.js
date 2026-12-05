@@ -176,7 +176,7 @@ export default {
       };
       const ready = Object.values(configured).every(Boolean);
       return reply(200, {
-        service: 'Pelex – Your Intelligent AI Platform',
+        service: 'Pelex - Your Intelligent AI Platform',
         runtime: 'cloudflare-worker',
         status: ready ? 'ready' : 'migration-in-progress',
         checks: configured,
