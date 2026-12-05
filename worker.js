@@ -163,22 +163,33 @@ export default {
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: okOrigin ? 204 : 403, headers: safeHeaders(cors) });
     }
+    // Native Worker health endpoint: it deliberately does not contact Render or
+    // any configured upstream. This lets Cloudflare deployment be verified
+    // independently while the remaining Node backend routes are being ported.
+    if (url.pathname === '/health' && request.method === 'GET') {
+      const configured = {
+        supabase: !!(env.SUPABASE_URL && (env.SUPABASE_SERVICE_KEY || env.SUPABASE_SERVICE_ROLE_KEY)),
+        openrouter: !!env.OPENROUTER_API_KEY,
+        groq: !!env.GROQ_API_KEY,
+        turnstile: !!env.TURNSTILE_SECRET_KEY,
+        signing: !!env.SIGNING_SECRET
+      };
+      const ready = Object.values(configured).every(Boolean);
+      return reply(200, {
+        service: 'Pelex – Your Intelligent AI Platform',
+        runtime: 'cloudflare-worker',
+        status: ready ? 'ready' : 'migration-in-progress',
+        checks: configured,
+        note: ready
+          ? 'Worker credentials are present; API route migration and functional tests are still required.'
+          : 'Cloudflare Worker is responding. Configure the listed backend secrets before enabling native API routes.'
+      });
+    }
+
     if (!env.ORIGIN_URL || !env.EDGE_SECRET) {
-      return reply(500, { error: 'The shield is not set up yet.' });
+      return reply(503, { error: 'Pelex backend routes are being migrated to Cloudflare.' });
     }
     const originUrl = String(env.ORIGIN_URL).replace(/\/+$/, '');
-
-    if (url.pathname === '/health' && request.method === 'GET') {
-      try {
-        const health = await fetch(originUrl + '/health', { headers: { 'X-Pelex-Edge': env.EDGE_SECRET }, signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
-        const headers = new Headers(health.headers);
-        headers.set('Cache-Control', 'no-store');
-        for (const [k, v] of Object.entries(cors)) headers.set(k, v);
-        return new Response(health.body, { status: health.status, statusText: health.statusText, headers });
-      } catch (e) {
-        return reply(502, { error: 'The server is not answering.' });
-      }
-    }
 
     if (url.pathname === '/media/download' && request.method === 'GET') {
       try {
