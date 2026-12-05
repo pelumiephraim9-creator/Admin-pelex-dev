@@ -163,26 +163,60 @@ export default {
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: okOrigin ? 204 : 403, headers: safeHeaders(cors) });
     }
-    // Native Worker health endpoint: it deliberately does not contact Render or
-    // any configured upstream. This lets Cloudflare deployment be verified
-    // independently while the remaining Node backend routes are being ported.
+    // Full backend inventory. A configured key is not a live-provider test;
+    // this endpoint reports configuration and migration status separately.
     if (url.pathname === '/health' && request.method === 'GET') {
-      const configured = {
+      const providerDefs = [
+        ['openrouter', 'OPENROUTER_API_KEY', ['OPENROUTER_MODELS', 'OPENROUTER_CODE_MODELS', 'OPENROUTER_VISION_MODELS']],
+        ['groq', 'GROQ_API_KEY', ['GROQ_MODEL', 'GROQ_MODELS', 'GROQ_VISION_MODEL']],
+        ['gemini', 'GEMINI_API_KEY', ['GEMINI_MODEL', 'GEMINI_MODELS']],
+        ['anthropic', 'ANTHROPIC_API_KEY', ['ANTHROPIC_BASE', 'ANTHROPIC_VERSION']],
+        ['mistral', 'MISTRAL_API_KEY', ['MISTRAL_MODEL', 'MISTRAL_CODE_MODEL']],
+        ['nvidia', 'NVIDIA_API_KEY', ['NVIDIA_MODELS']],
+        ['sambanova', 'SAMBANOVA_API_KEY', ['SAMBANOVA_MODEL', 'SAMBANOVA_MODELS']],
+        ['cloudflare_ai', 'CF_API_TOKEN', ['CF_ACCOUNT_ID', 'CF_MODEL', 'CF_MODELS']]
+      ];
+      const providers = Object.fromEntries(providerDefs.map(([id, key, modelKeys]) => [id, {
+        configured: !!env[key] && (id !== 'cloudflare_ai' || !!env.CF_ACCOUNT_ID),
+        credential: !!env[key],
+        models: modelKeys.filter(k => !!env[k]).flatMap(k => String(env[k]).split(',').map(v => v.trim()).filter(Boolean))
+      }]));
+      const integrations = {
         supabase: !!(env.SUPABASE_URL && (env.SUPABASE_SERVICE_KEY || env.SUPABASE_SERVICE_ROLE_KEY)),
-        openrouter: !!env.OPENROUTER_API_KEY,
-        groq: !!env.GROQ_API_KEY,
+        supabase_anon: !!env.SUPABASE_ANON_KEY,
         turnstile: !!env.TURNSTILE_SECRET_KEY,
-        signing: !!env.SIGNING_SECRET
+        signing: !!env.SIGNING_SECRET,
+        edge_secret: !!env.EDGE_SECRET,
+        serper_search: !!env.SERPER_API_KEY,
+        lockally_email: !!env.LOCKALLY_API_KEY,
+        paystack: !!env.PAYSTACK_SECRET_KEY,
+        flutterwave: !!env.FLW_SECRET_HASH,
+        media_storage: !!(env.SUPABASE_URL && (env.SUPABASE_SERVICE_KEY || env.SUPABASE_SERVICE_ROLE_KEY))
       };
-      const ready = Object.values(configured).every(Boolean);
+      const agents = [
+        { id: 'general', label: 'General Agent', implemented_in_backend: true, migration: 'not_migrated_to_worker' },
+        { id: 'business', label: 'Business Agent', implemented_in_backend: false, migration: 'not_migrated_to_worker' },
+        { id: 'pitch', label: 'Pitch Agent', implemented_in_backend: false, migration: 'not_migrated_to_worker' },
+        { id: 'mailbot', label: 'Mailbot Agent', implemented_in_backend: false, migration: 'not_migrated_to_worker' }
+      ];
+      const builtinTools = ['read_website','get_time','calculator','get_weather','wikipedia','convert_currency','crypto_price','define_word','country_info','web_search'];
+      const extraTools = ['base64_text','chart_tool','convert_units','create_file','csv_tool','document_generation','document_tool','find_image','find_videos','json_tool','project_tool','public_holidays','qr_code','read_document','remote_jobs','satellite_view','serper_search','spotlight_catalog','tavily_search'];
+      const toolInventory = [...builtinTools, ...extraTools].map(name => ({
+        name, implemented_in_backend: true, migration: 'not_migrated_to_worker'
+      }));
+      const modelEnvKeys = providerDefs.flatMap(([, , keys]) => keys);
+      const configuredModels = [...new Set(modelEnvKeys.flatMap(k => String(env[k] || '').split(',').map(v => v.trim()).filter(Boolean)))];
       return reply(200, {
         service: 'Pelex - Your Intelligent AI Platform',
         runtime: 'cloudflare-worker',
-        status: ready ? 'ready' : 'migration-in-progress',
-        checks: configured,
-        note: ready
-          ? 'Worker credentials are present; API route migration and functional tests are still required.'
-          : 'Cloudflare Worker is responding. Configure the listed backend secrets before enabling native API routes.'
+        status: 'migration-in-progress',
+        providers,
+        models: { configured: configuredModels, note: 'Only model IDs explicitly set in Worker variables are listed; provider credentials do not prove model availability.' },
+        integrations,
+        agents,
+        tools: { count: toolInventory.length, inventory: toolInventory },
+        security: { guest_chat_captcha_required: false, signup_signin_captcha: 'frontend_flow_not_yet_migrated', rate_limits: 'backend policy must be ported and verified' },
+        migration: { health: 'native_worker', chat: 'pending', guest_auth: 'pending', memory: 'pending', agents: 'pending', tools: 'pending', voice: 'pending', media: 'pending', payments: 'pending', email: 'pending' }
       });
     }
 
