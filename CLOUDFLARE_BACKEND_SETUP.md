@@ -10,7 +10,7 @@ This repository is migrating the existing Pelex backend to the existing Cloudfla
 
 ## Important deployment gate
 
-**Do not remove or overwrite the current production Worker configuration until the Cloudflare-native backend runtime has been committed and its route tests pass.** The current `worker.js` is still a Render proxy. Setting `ORIGIN_URL` to the Worker URL would create a self-proxy loop. The website URL is an allowed browser origin, not a backend origin.
+**Migration status:** `worker.js` now answers `GET /health` directly from Cloudflare and reports which core backend secrets are present. The other application routes are not yet migrated: they still require the legacy upstream path. Do not point `ORIGIN_URL` at the Worker itself; that would create a self-proxy loop. The website URL is an allowed browser origin, not a backend origin. Do not switch the frontend API URL until the remaining routes have been ported and tested.
 
 The repository's root `server.js` is the current full backend implementation. It uses Node HTTP server APIs, filesystem access, dynamic module loading, DNS and network modules, and background-job startup. Those APIs cannot simply be run by a Cloudflare Worker by changing the entry-point filename. The migration must port request handlers and replace unsupported runtime services before production traffic is switched.
 
